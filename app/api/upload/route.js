@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import path from "path";
-import { writeFile } from "fs/promises";
-import { GoogleAIFileManager } from "@google/generative-ai/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 export const POST = async (req) => {
@@ -13,20 +10,10 @@ export const POST = async (req) => {
       return NextResponse.json({ error: "No file received." }, { status: 400 });
     }
 
+    // Convert file to base64 for Gemini API
     const buffer = Buffer.from(await file.arrayBuffer());
-    const filename = file.name.replace(/\s/g, "_");
-    const filePath = path.join(process.cwd(), "public/assets", filename);
-
-    // Save the uploaded image file on server
-    await writeFile(filePath, buffer);
-
-    const fileManager = new GoogleAIFileManager("AIzaSyC-r2zEds7ov4nyE1xdKwiZin5PkeqbuAM");
-
-    // Upload file to Google AI storage using absolute path
-    const uploadResult = await fileManager.uploadFile(filePath, {
-      mimeType: file.type,
-      displayName: filename,
-    });
+    const base64Data = buffer.toString('base64');
+    const dataUri = `data:${file.type};base64,${base64Data}`;
 
     const genAI = new GoogleGenerativeAI("AIzaSyC-r2zEds7ov4nyE1xdKwiZin5PkeqbuAM");
     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
@@ -48,9 +35,9 @@ Provide clear, concise information about these aspects based on the image conten
     const result = await model.generateContent([
       prompt,
       {
-        fileData: {
-          fileUri: uploadResult.file.uri,
-          mimeType: uploadResult.file.mimeType,
+        inlineData: {
+          data: base64Data,
+          mimeType: file.type,
         },
       },
     ]);
@@ -60,7 +47,7 @@ Provide clear, concise information about these aspects based on the image conten
     return NextResponse.json({
       message: "Success",
       status: 201,
-      filePath: `/assets/${filename}`,
+      filename: file.name,
       data: generatedText,
     });
   } catch (error) {
